@@ -192,4 +192,46 @@ void main() {
       store.dispose();
     },
   );
+
+  testWidgets(
+    'Home lists upcoming tasks by due date first and folds overdue tasks at the bottom',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = DemoStore(now: DateTime(2026, 10, 20, 10));
+      store.activities = [
+        task('지난 과제', DateTime(2026, 9, 13, 18)),
+        task('다음 주 과제', DateTime(2026, 10, 28, 18)),
+        task('오늘 과제', DateTime(2026, 10, 20, 18)),
+        task('내일 과제', DateTime(2026, 10, 21, 9)),
+        task(
+          'LMS 제출한 지난 과제',
+          DateTime(2026, 9, 1),
+          status: LmsStatus.submitted,
+        ),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: appTheme(),
+          home: AppShell(store: store, onLogout: () {}),
+        ),
+      );
+      double top(String text) => tester.getTopLeft(find.text(text)).dy;
+      expect(top('오늘 과제'), lessThan(top('내일 과제')));
+      expect(top('내일 과제'), lessThan(top('다음 주 과제')));
+      expect(find.text('기한 지남 1'), findsOneWidget);
+      expect(top('다음 주 과제'), lessThan(top('기한 지남 1')));
+      expect(find.text('지난 과제'), findsNothing);
+      expect(find.text('LMS 제출한 지난 과제'), findsNothing);
+      await tester.tap(find.byKey(const Key('overdue-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.text('지난 과제'), findsOneWidget);
+      expect(top('기한 지남 1'), lessThan(top('지난 과제')));
+      expect(find.text('LMS 제출한 지난 과제'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      store.dispose();
+    },
+  );
 }

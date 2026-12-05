@@ -289,6 +289,46 @@ void main() {
     analyzer.close();
   });
 
+  test('A course without modules whose Pages menu is disabled (404) syncs without warnings', () async {
+    final canvas = CanvasClient(
+      'synthetic-token',
+      client: MockClient((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/enrollments')) {
+          return response([
+            {
+              'course_id': 7,
+              'type': 'StudentEnrollment',
+              'enrollment_state': 'active',
+            },
+          ]);
+        }
+        if (path == '/api/v1/courses/7') return response({'id': 7});
+        if (path.endsWith('/pages')) {
+          return response({
+            'errors': [
+              {'message': 'The specified resource does not exist.'},
+            ],
+          }, status: 404);
+        }
+        return response([]);
+      }),
+    );
+    final analyzer = DeadlineAnalyzer(
+      baseUrl: 'https://analysis.example',
+      client: MockClient((request) async => response({}, status: 500)),
+    );
+    final result = await LmsSyncService(
+      canvas: canvas,
+      analyzer: analyzer,
+      now: DateTime.utc(2026, 10, 20),
+    ).fetch();
+    expect(result.warnings, isEmpty);
+    expect(result.scopes, contains('module:7'));
+    canvas.close();
+    analyzer.close();
+  });
+
   test('Missing model key is reported once and failed analysis is never cached as an empty result', () async {
     var calls = 0;
     final canvas = CanvasClient(

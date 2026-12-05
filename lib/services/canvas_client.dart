@@ -5,8 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 class LmsException implements Exception {
-  const LmsException(this.message);
+  const LmsException(this.message, {this.statusCode});
   final String message;
+
+  /// HTTP status from the LMS when the failure came from a response.
+  final int? statusCode;
   @override
   String toString() => message;
 }
@@ -165,7 +168,10 @@ class CanvasClient {
               '연결 서버가 학교 LMS에 접속하지 못했습니다. 잠시 후 다시 시도해주세요.',
             );
           }
-          throw LmsException('LMS 조회에 실패했습니다 (${response.statusCode}).');
+          throw LmsException(
+            'LMS 조회에 실패했습니다 (${response.statusCode}).',
+            statusCode: response.statusCode,
+          );
         }
         final body = jsonDecode(utf8.decode(response.bodyBytes));
         return (body: body, link: response.headers['link']);

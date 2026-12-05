@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import re
 from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
@@ -10,6 +11,13 @@ import httpx
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 SEOUL = ZoneInfo("Asia/Seoul")
+# Diagnostics name only the failure kind; never the post text, model output or API key.
+logger = logging.getLogger("uvicorn.error")
+RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+VALIDATION_REASONS = {
+    "Unsupported evidence", "Missing date reference", "Invented time",
+    "Evidence date mismatch", "Relative date mismatch",
+}
 
 
 class Input(BaseModel):
@@ -125,28 +133,52 @@ class OpenAIProvider:
     async def extract(self, request: Input, text: str) -> Candidates:
         if not self.key or not self.model:
             raise NotConfigured("Model configuration required")
+        body = {
+            "model": self.model,
+            **({"reasoning": {"effort": "low"}} if self.model.startswith("gpt-6") else {}),
+            "store": False,
+            "instructions": PROMPT,
+            "input": json.dumps({"title": request.title, "posted_at": request.posted_at.astimezone(SEOUL).isoformat() if request.posted_at else None, "content": text}, ensure_ascii=False),
+            "text": {"format": {"type": "json_schema", "name": "task_deadlines", "strict": True, "schema": Candidates.model_json_schema()}},
+        }
         try:
             async with self.limit, httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.post(
-                    "https://api.openai.com/v1/responses",
-                    headers={"Authorization": f"Bearer {self.key}"},
-                    json={
-                        "model": self.model,
-                        **({"reasoning": {"effort": "low"}} if self.model.startswith("gpt-6") else {}),
-                        "store": False,
-                        "instructions": PROMPT,
-                        "input": json.dumps({"title": request.title, "posted_at": request.posted_at.astimezone(SEOUL).isoformat() if request.posted_at else None, "content": text}, ensure_ascii=False),
-                        "text": {"format": {"type": "json_schema", "name": "task_deadlines", "strict": True, "schema": Candidates.model_json_schema()}},
-                    },
-                )
+                # One quick retry for temporary model API errors. Timeouts are not retried:
+                # a second full wait would exceed the endpoint's time budget.
+                for attempt in range(2):
+                    try:
+                        response = await client.post(
+                            "https://api.openai.com/v1/responses",
+                            headers={"Authorization": f"Bearer {self.key}"},
+                            json=body,
+                        )
+                    except (httpx.ConnectError, httpx.RemoteProtocolError) as error:
+                        if attempt == 0:
+                            logger.warning("Model request connection failed (%s); retrying once", type(error).__name__)
+                            await asyncio.sleep(1)
+                            continue
+                        raise
+                    if response.status_code in RETRYABLE_STATUS and attempt == 0:
+                        logger.warning("Model API returned HTTP %s; retrying once", response.status_code)
+                        await asyncio.sleep(1)
+                        continue
+                    break
+                if response.status_code != 200:
+                    logger.warning("Deadline analysis failed: model API returned HTTP %s", response.status_code)
                 response.raise_for_status()
                 data = response.json()
                 if data.get("status") != "completed":
+                    logger.warning("Deadline analysis failed: model response status %r", data.get("status"))
                     raise ProviderError("Incomplete model response")
                 chunks = [part["text"] for item in data.get("output", []) if item.get("type") == "message" for part in item.get("content", []) if part.get("type") == "output_text"]
                 return Candidates.model_validate_json("".join(chunks))
-        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        except httpx.TimeoutException:
+            logger.warning("Deadline analysis failed: model request timed out after %ss", self.timeout)
+            raise ProviderError("Model request or output failed") from None
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
             # Do not include model response, API key or student content in diagnostics.
+            if not isinstance(error, httpx.HTTPStatusError):
+                logger.warning("Deadline analysis failed: %s", type(error).__name__)
             raise ProviderError("Model request or output failed") from None
 
 
@@ -185,7 +217,10 @@ async def analyze(request: Input, provider: Provider) -> Output:
                 raise ValueError("Evidence date mismatch")
             anchors = re.search(r"\d+\s*일|\d+[-/.]\d+|오늘|내일|모레|[월화수목금토일]요일|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday", evidence, re.I)
             if not anchors:
-                raise ValueError("Insufficient date evidence")
+                # "다음 주까지"처럼 구체적인 날짜가 없는 근거는 모델 오류가 아니라 등록할 기한이 없는 것이다.
+                # 이 후보만 버리고 나머지는 계속 검증한다.
+                logger.info("Skipped deadline candidate without a concrete date in its evidence")
+                continue
             for marker, days in (("모레", 2), ("내일", 1), ("오늘", 0)):
                 if marker in evidence and not explicit and (request.posted_at is None or due_date != request.posted_at.astimezone(SEOUL).date() + timedelta(days=days)):
                     raise ValueError("Relative date mismatch")
@@ -194,6 +229,8 @@ async def analyze(request: Input, provider: Provider) -> Output:
             if key not in seen:
                 seen.add(key)
                 events.append(event)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError) as error:
+        reason = str(error) if str(error) in VALIDATION_REASONS else type(error).__name__
+        logger.warning("Deadline analysis rejected model output: %s", reason)
         raise ProviderError("Deadline evidence validation failed") from None
     return Output(activity_id=request.activity_id, events=events, analysis_status="completed" if events else "no_deadline")

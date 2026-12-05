@@ -15,6 +15,38 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   ActivityType? type;
   String? courseId;
+  bool showOverdue = false;
+
+  // 웹은 한글 글꼴을 첫 화면을 그린 뒤에 내려받는다. 칩은 글꼴이 바뀌어도 크기를 다시
+  // 재지 않아 한 글자만 보이므로, 글꼴이 로드되면 칩 줄을 새로 만든다.
+  int _fontGeneration = 0;
+
+  void _onSystemFontsChanged() {
+    if (mounted) setState(() => _fontGeneration++);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    PaintingBinding.instance.systemFonts.addListener(_onSystemFontsChanged);
+  }
+
+  @override
+  void dispose() {
+    PaintingBinding.instance.systemFonts.removeListener(_onSystemFontsChanged);
+    super.dispose();
+  }
+
+  // 앞으로 할 일을 먼저 마감순으로, 기한 지난 항목은 맨 아래에 접어서 보여준다.
+  static const _groupOrder = [
+    '오늘',
+    '내일',
+    '일주일 안에',
+    '이후',
+    '기한 없음',
+    '기한 지남',
+    '완료',
+  ];
 
   void open(Activity activity) => Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -91,15 +123,19 @@ class _HomeScreenState extends State<HomeScreen> {
             )
             .toList()
           ..sort((a, b) {
-            if (a.completed != b.completed) return a.completed ? 1 : -1;
             if (a.dueAt == null) return b.dueAt == null ? 0 : 1;
             if (b.dueAt == null) return -1;
             return a.dueAt!.compareTo(b.dueAt!);
           });
-    final groups = <String, List<Activity>>{};
+    final byGroup = <String, List<Activity>>{};
     for (final activity in visible) {
-      groups.putIfAbsent(groupFor(activity), () => []).add(activity);
+      byGroup.putIfAbsent(groupFor(activity), () => []).add(activity);
     }
+    final groups = {
+      for (final name in _groupOrder)
+        if (byGroup[name] != null) name: byGroup[name]!,
+    };
+    final overdue = groups['기한 지남']?.length ?? 0;
     final selectedCourse = courseId == null
         ? '전체 과목'
         : store.courses.where((c) => c.id == courseId).firstOrNull?.name ??
@@ -178,6 +214,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
+                      key: ValueKey('filter-chips-$_fontGeneration'),
                       children: [
                         _FilterChip(
                           label: '전체',
@@ -222,28 +259,65 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
             const SizedBox(height: 16),
-            if (visible.isEmpty) const EmptyState(title: '활동 없음'),
-            for (final entry in groups.entries) ...[
-              Padding(
-                padding: const EdgeInsets.only(top: 20, bottom: 2),
-                child: Text(
-                  entry.key,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: entry.key == '기한 지남'
-                        ? const Color(0xFFCA7373)
-                        : muted,
+            if (visible.length == overdue) const EmptyState(title: '남은 할 일 없음'),
+            for (final entry in groups.entries)
+              if (entry.key == '기한 지남') ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 20, bottom: 2),
+                  child: InkWell(
+                    key: const Key('overdue-toggle'),
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () => setState(() => showOverdue = !showOverdue),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: [
+                          Text(
+                            '기한 지남 $overdue',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFFCA7373),
+                            ),
+                          ),
+                          Icon(
+                            showOverdue
+                                ? Icons.keyboard_arrow_up_rounded
+                                : Icons.keyboard_arrow_down_rounded,
+                            size: 18,
+                            color: const Color(0xFFCA7373),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              for (final activity in entry.value)
-                ActivityCard(
-                  activity: activity,
-                  today: now,
-                  onTap: () => open(activity),
+                if (showOverdue)
+                  for (final activity in entry.value)
+                    ActivityCard(
+                      activity: activity,
+                      today: now,
+                      onTap: () => open(activity),
+                    ),
+              ] else ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 20, bottom: 2),
+                  child: Text(
+                    entry.key,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: muted,
+                    ),
+                  ),
                 ),
-            ],
+                for (final activity in entry.value)
+                  ActivityCard(
+                    activity: activity,
+                    today: now,
+                    onTap: () => open(activity),
+                  ),
+              ],
           ],
         ),
       ),

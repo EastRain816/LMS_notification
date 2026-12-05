@@ -141,7 +141,22 @@ def test_invalid_model_json_is_provider_failure(monkeypatch):
 
 def test_vague_next_week_cannot_become_an_invented_calendar_date():
     response = post(Fake([event(due_at=None, time_precision='date', evidence='다음 주까지 보고서를 제출하세요.')]), body_html='다음 주까지 보고서를 제출하세요.')
-    assert response.status_code == 502
+    assert response.status_code == 200
+    assert response.json()['events'] == []
+    assert response.json()['analysis_status'] == 'no_deadline'
+
+
+def test_vague_candidate_is_dropped_while_concrete_deadline_in_same_post_is_kept():
+    body = '다음 주까지 조를 구성하세요. 보고서는 10월 25일까지 제출하세요.'
+    response = post(Fake([
+        event(title='조 구성', due_at=None, time_precision='date', evidence='다음 주까지 조를 구성하세요.'),
+        event(due_at=None, time_precision='date', evidence='보고서는 10월 25일까지 제출하세요.'),
+    ]), body_html=body)
+    assert response.status_code == 200
+    events = response.json()['events']
+    assert len(events) == 1
+    assert events[0]['due_date'] == '2026-10-25'
+
 
 
 def test_invented_time_is_rejected_even_when_date_is_supported():
@@ -169,3 +184,44 @@ def test_missing_publication_date_does_not_invent_a_relative_date():
     assert response.status_code == 200
     assert response.json()['events'] == []
     assert fake.calls == 0
+
+
+def test_temporary_model_api_error_is_retried_once(monkeypatch):
+    calls = []
+
+    class Client:
+        async def __aenter__(self): return self
+        async def __aexit__(self, *args): pass
+        async def post(self, url, **kwargs):
+            calls.append(url)
+            request = httpx.Request('POST', url)
+            if len(calls) == 1:
+                return httpx.Response(503, request=request, json={})
+            return httpx.Response(200, request=request, json={'status': 'completed', 'output': [{'type': 'message', 'content': [{'type': 'output_text', 'text': json.dumps({'events': [event().model_dump()]})}]}]})
+
+    async def no_sleep(_): pass
+    monkeypatch.setattr(httpx, 'AsyncClient', lambda **kwargs: Client())
+    monkeypatch.setattr('app.analysis.asyncio.sleep', no_sleep)
+    result = asyncio.run(OpenAIProvider('fake-key', 'model').extract(Input(**payload()), 'content'))
+    assert len(result.events) == 1
+    assert len(calls) == 2
+
+
+def test_persistent_model_api_error_fails_after_one_retry(monkeypatch, caplog):
+    calls = []
+
+    class Client:
+        async def __aenter__(self): return self
+        async def __aexit__(self, *args): pass
+        async def post(self, url, **kwargs):
+            calls.append(url)
+            return httpx.Response(500, request=httpx.Request('POST', url), json={'error': 'secret-detail'})
+
+    async def no_sleep(_): pass
+    monkeypatch.setattr(httpx, 'AsyncClient', lambda **kwargs: Client())
+    monkeypatch.setattr('app.analysis.asyncio.sleep', no_sleep)
+    with pytest.raises(ProviderError):
+        asyncio.run(OpenAIProvider('fake-key', 'model').extract(Input(**payload()), 'content'))
+    assert len(calls) == 2
+    assert 'HTTP 500' in caplog.text
+    assert 'secret-detail' not in caplog.text and 'fake-key' not in caplog.text

@@ -672,10 +672,18 @@ class LmsSyncService {
           }
         }
         if (!foundItems) {
-          for (final page in await canvas.list(
-            '/api/v1/courses/$courseId/pages',
-            {'include[]': 'body', 'published': 'true'},
-          )) {
+          List<Map<String, dynamic>> pages;
+          try {
+            pages = await canvas.list('/api/v1/courses/$courseId/pages', {
+              'include[]': 'body',
+              'published': 'true',
+            });
+          } on LmsException catch (error) {
+            // 페이지 메뉴를 쓰지 않는 과목은 404를 돌려준다. 수집할 자료가 없는 것으로 본다.
+            if (error.statusCode != 404) rethrow;
+            pages = const [];
+          }
+          for (final page in pages) {
             try {
               if (page['body'] == null && page['url'] != null) {
                 await loadPage(page['url'].toString(), page, null);
