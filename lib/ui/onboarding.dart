@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../services/canvas_client.dart';
+
 import 'design.dart';
 
 class WelcomeScreen extends StatelessWidget {
-  const WelcomeScreen({super.key, required this.onContinue});
+  const WelcomeScreen({super.key, required this.onContinue, this.demo = false});
   final VoidCallback onContinue;
+  final bool demo;
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
@@ -40,7 +43,7 @@ class WelcomeScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 18),
                       const Text(
-                        '모아',
+                        'LMS알림',
                         style: TextStyle(
                           fontSize: 30,
                           fontWeight: FontWeight.w700,
@@ -54,7 +57,7 @@ class WelcomeScreen extends StatelessWidget {
                     child: FilledButton(
                       key: const Key('google-login'),
                       onPressed: onContinue,
-                      child: const Text('Google로 시작하기'),
+                      child: Text(demo ? 'Google로 시작하기' : 'LMS로 시작하기'),
                     ),
                   ),
                 ],
@@ -68,22 +71,63 @@ class WelcomeScreen extends StatelessWidget {
 }
 
 class TokenScreen extends StatefulWidget {
-  const TokenScreen({super.key, required this.onContinue, this.onBack});
+  const TokenScreen({
+    super.key,
+    required this.onContinue,
+    this.onBack,
+    this.onConnect,
+  });
   final VoidCallback onContinue;
   final VoidCallback? onBack;
+  final Future<void> Function(String)? onConnect;
   @override
   State<TokenScreen> createState() => _TokenScreenState();
 }
 
 class _TokenScreenState extends State<TokenScreen> {
   bool obscured = true;
+  bool busy = false;
+  String? error;
+  final controller = TextEditingController();
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> connect() async {
+    if (busy) return;
+    if (widget.onConnect == null) {
+      widget.onContinue();
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await widget.onConnect!(controller.text);
+      if (mounted) widget.onContinue();
+    } on Exception catch (e) {
+      if (mounted) {
+        setState(
+          () => error = e is LmsException
+              ? e.message
+              : 'LMS 연결 또는 토큰 저장에 실패했습니다. 다시 시도해주세요.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       leading: widget.onBack == null
           ? null
           : IconButton(
-              onPressed: widget.onBack,
+              onPressed: busy ? null : widget.onBack,
               tooltip: '뒤로',
               icon: const Icon(Icons.arrow_back_rounded),
             ),
@@ -101,6 +145,8 @@ class _TokenScreenState extends State<TokenScreen> {
               const SizedBox(height: 32),
               TextField(
                 key: const Key('lms-token-input'),
+                controller: controller,
+                enabled: !busy,
                 obscureText: obscured,
                 autocorrect: false,
                 enableSuggestions: false,
@@ -141,10 +187,18 @@ class _TokenScreenState extends State<TokenScreen> {
                 ),
               ),
               const SizedBox(height: 24),
+              if (error != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Text(
+                    error!,
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                ),
               FilledButton(
                 key: const Key('confirm-token'),
-                onPressed: widget.onContinue,
-                child: const Text('확인'),
+                onPressed: busy ? null : connect,
+                child: Text(busy ? '일정 가져오는 중…' : '확인'),
               ),
             ],
           ),

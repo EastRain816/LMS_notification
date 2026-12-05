@@ -15,7 +15,7 @@ class ActivityDetail extends StatelessWidget {
   final Activity activity;
 
   Future<void> editDeadline(BuildContext context) async {
-    final initial = activity.dueAt ?? store.referenceDate;
+    final initial = activity.dueAt ?? store.currentDate;
     final date = await showDatePicker(
       context: context,
       initialDate: initial,
@@ -143,7 +143,7 @@ class ActivityDetail extends StatelessWidget {
                       child: Text(
                         a.dueAt == null
                             ? '기한 없음'
-                            : '${dateLabel(a.dueAt!)} ${timeLabel(a.dueAt!)}',
+                            : '${dateLabel(a.dueAt!)} ${a.dateOnly ? '시간 미지정' : timeLabel(a.dueAt!)}',
                         style: TextStyle(fontSize: 14, color: ink),
                       ),
                     ),
@@ -223,8 +223,15 @@ class ActivityDetail extends StatelessWidget {
                 width: double.infinity,
                 child: FilledButton(
                   key: const Key('toggle-completion'),
-                  onPressed: () => store.toggleCompleted(a),
-                  child: Text(a.completed ? '완료 취소' : '완료'),
+                  onPressed: a.lmsCompleted
+                      ? null
+                      : () => store.toggleCompleted(a),
+                  child: Text(switch (a.lmsStatus) {
+                    LmsStatus.graded => 'LMS 채점 완료',
+                    LmsStatus.submitted => 'LMS 제출 완료',
+                    LmsStatus.completed => 'LMS 완료 조건 충족',
+                    _ => a.completed ? '완료 취소' : '완료',
+                  }),
                 ),
               ),
             ),

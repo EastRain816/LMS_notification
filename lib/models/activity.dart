@@ -2,12 +2,27 @@ enum ActivityType { assignment, lecture, announcement }
 
 enum DeadlineSource { lms, ai }
 
+enum LmsStatus { unknown, incomplete, submitted, completed, graded }
+
 class Course {
   const Course(this.id, this.name, this.code, this.colorValue);
   final String id;
   final String name;
   final String code;
   final int colorValue;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'code': code,
+    'color': colorValue,
+  };
+  factory Course.fromJson(Map<String, dynamic> j) => Course(
+    j['id'] as String,
+    j['name'] as String,
+    j['code'] as String,
+    j['color'] as int,
+  );
 }
 
 class Activity {
@@ -27,6 +42,11 @@ class Activity {
     this.completed = false,
     this.remindersEnabled = true,
     this.reminderMinutes,
+    this.dateOnly = false,
+    this.sourceId,
+    this.originScope,
+    this.sourceUrl,
+    this.lmsStatus = LmsStatus.unknown,
   });
 
   final String id;
@@ -42,9 +62,75 @@ class Activity {
   final Duration? videoDuration;
   final Uri? videoUrl;
   bool completed;
+  LmsStatus lmsStatus;
+  bool get lmsCompleted => const [
+    LmsStatus.submitted,
+    LmsStatus.completed,
+    LmsStatus.graded,
+  ].contains(lmsStatus);
+  bool get isCompleted => completed || lmsCompleted;
+  bool isOverdue(DateTime now) =>
+      dueAt != null &&
+      (dateOnly
+          ? dayOnly(dueAt!).isBefore(dayOnly(now))
+          : dueAt!.isBefore(now));
   bool remindersEnabled;
   int? reminderMinutes;
   bool deadlineEdited = false;
+  bool dateOnly;
+  final String? sourceId;
+  final String? originScope;
+  final Uri? sourceUrl;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'course': course.toJson(),
+    'title': title,
+    'type': type.name,
+    'body': body,
+    'postedAt': postedAt.toIso8601String(),
+    'dueAt': dueAt?.toIso8601String(),
+    'source': source.name,
+    'evidence': evidence,
+    'week': week,
+    'videoDuration': videoDuration?.inSeconds,
+    'videoUrl': videoUrl?.toString(),
+    'completed': completed,
+    'lmsStatus': lmsStatus.name,
+    'remindersEnabled': remindersEnabled,
+    'reminderMinutes': reminderMinutes,
+    'deadlineEdited': deadlineEdited,
+    'dateOnly': dateOnly,
+    'sourceId': sourceId,
+    'originScope': originScope,
+    'sourceUrl': sourceUrl?.toString(),
+  };
+  factory Activity.fromJson(Map<String, dynamic> j) => Activity(
+    id: j['id'] as String,
+    course: Course.fromJson(j['course'] as Map<String, dynamic>),
+    title: j['title'] as String,
+    type: ActivityType.values.byName(j['type'] as String),
+    body: j['body'] as String,
+    postedAt: DateTime.parse(j['postedAt'] as String),
+    dueAt: j['dueAt'] == null ? null : DateTime.parse(j['dueAt'] as String),
+    source: DeadlineSource.values.byName(j['source'] as String),
+    evidence: j['evidence'] as String?,
+    week: j['week'] as int?,
+    videoDuration: j['videoDuration'] == null
+        ? null
+        : Duration(seconds: j['videoDuration'] as int),
+    videoUrl: j['videoUrl'] == null ? null : Uri.parse(j['videoUrl'] as String),
+    completed: j['completed'] as bool? ?? false,
+    lmsStatus: LmsStatus.values.byName(j['lmsStatus'] as String? ?? 'unknown'),
+    remindersEnabled: j['remindersEnabled'] as bool? ?? true,
+    reminderMinutes: j['reminderMinutes'] as int?,
+    dateOnly: j['dateOnly'] as bool? ?? false,
+    sourceId: j['sourceId'] as String?,
+    originScope: j['originScope'] as String?,
+    sourceUrl: j['sourceUrl'] == null
+        ? null
+        : Uri.parse(j['sourceUrl'] as String),
+  )..deadlineEdited = j['deadlineEdited'] as bool? ?? false;
 }
 
 DateTime dayOnly(DateTime value) =>

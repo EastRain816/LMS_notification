@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "lms_ai" "\0"
+            VALUE "FileDescription", "LMS Notification" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "lms_ai" "\0"
+            VALUE "InternalName", "LMS Notification" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
-            VALUE "OriginalFilename", "lms_ai.exe" "\0"
-            VALUE "ProductName", "lms_ai" "\0"
+            VALUE "OriginalFilename", "lms_notification.exe" "\0"
+            VALUE "ProductName", "LMS Notification" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

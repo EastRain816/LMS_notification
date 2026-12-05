@@ -122,7 +122,7 @@ String dueLabel(Activity a, DateTime today) {
     -1 => '어제',
     _ => '${due.month}.${due.day}',
   };
-  return '$day ${timeLabel(due)}';
+  return '$day ${a.dateOnly ? '시간 미지정' : timeLabel(due)}';
 }
 
 void toast(BuildContext context, String message) {
@@ -158,7 +158,12 @@ class ActivityCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = activity;
-    final overdue = a.dueAt != null && a.dueAt!.isBefore(today) && !a.completed;
+    final overdue =
+        a.dueAt != null &&
+        (a.dateOnly
+            ? dayOnly(a.dueAt!).isBefore(dayOnly(today))
+            : a.dueAt!.isBefore(today)) &&
+        !a.isCompleted;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -176,7 +181,7 @@ class ActivityCard extends StatelessWidget {
                 height: 37,
                 margin: const EdgeInsets.only(right: 13, top: 4),
                 decoration: BoxDecoration(
-                  color: a.completed ? line : Color(a.course.colorValue),
+                  color: a.isCompleted ? line : Color(a.course.colorValue),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -190,8 +195,8 @@ class ActivityCard extends StatelessWidget {
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
                         height: 1.45,
-                        color: a.completed ? muted : ink,
-                        decoration: a.completed
+                        color: a.isCompleted ? muted : ink,
+                        decoration: a.isCompleted
                             ? TextDecoration.lineThrough
                             : null,
                       ),
@@ -224,7 +229,7 @@ class ActivityCard extends StatelessWidget {
                   ],
                 ),
               ),
-              if (a.completed)
+              if (a.isCompleted)
                 const Padding(
                   padding: EdgeInsets.only(left: 8, top: 2),
                   child: Icon(Icons.check_rounded, size: 18, color: muted),

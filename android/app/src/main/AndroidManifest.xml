@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
-        android:label="lms_ai"
+        android:allowBackup="false"
+        android:label="LMS알림"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

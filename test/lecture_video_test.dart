@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lms_ai/state/demo_store.dart';
-import 'package:lms_ai/services/lecture_links.dart';
-import 'package:lms_ai/ui/activity_detail.dart';
-import 'package:lms_ai/ui/design.dart';
+import 'package:lms_notification/state/demo_store.dart';
+import 'package:lms_notification/services/lecture_links.dart';
+import 'package:lms_notification/ui/activity_detail.dart';
+import 'package:lms_notification/ui/design.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 void main() {

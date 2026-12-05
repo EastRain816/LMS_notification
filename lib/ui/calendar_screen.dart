@@ -18,7 +18,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
   @override
   void initState() {
     super.initState();
-    selected = dayOnly(widget.store.referenceDate);
+    selected = dayOnly(widget.store.currentDate);
     month = DateTime(selected.year, selected.month);
   }
 
@@ -30,7 +30,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
   Widget build(BuildContext context) {
     final store = widget.store;
     final all = store.activities
-        .where((a) => a.dueAt != null && (store.showCompleted || !a.completed))
+        .where(
+          (a) =>
+              a.dueAt != null &&
+              (a.lmsCompleted || store.showCompleted || !a.completed),
+        )
         .toList();
     final entries = all.where((a) => sameDay(a.dueAt!, selected)).toList()
       ..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
@@ -55,7 +59,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ),
               TextButton(
                 onPressed: () => setState(() {
-                  selected = dayOnly(store.referenceDate);
+                  selected = dayOnly(store.currentDate);
                   month = DateTime(selected.year, selected.month);
                 }),
                 child: const Text('오늘', style: TextStyle(fontSize: 12)),
@@ -110,7 +114,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               if (day < 1 || day > count) return const SizedBox.shrink();
               final date = DateTime(month.year, month.month, day);
               final isSelected = sameDay(date, selected);
-              final isToday = sameDay(date, store.referenceDate);
+              final isToday = sameDay(date, store.currentDate);
               final dayActivities = all
                   .where((a) => sameDay(a.dueAt!, date))
                   .toList();
@@ -167,7 +171,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                   horizontal: 1.5,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: a.completed
+                                  color: a.isCompleted
                                       ? const Color(0xFFCACAD2)
                                       : Color(a.course.colorValue),
                                   shape: BoxShape.circle,
@@ -194,7 +198,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
           for (final activity in entries)
             ActivityCard(
               activity: activity,
-              today: store.referenceDate,
+              today: store.currentDate,
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) =>

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lms_ai/main.dart';
-import 'package:lms_ai/models/activity.dart';
-import 'package:lms_ai/state/demo_store.dart';
-import 'package:lms_ai/ui/design.dart';
-import 'package:lms_ai/ui/shell.dart';
+import 'package:lms_notification/main.dart';
+import 'package:lms_notification/models/activity.dart';
+import 'package:lms_notification/state/demo_store.dart';
+import 'package:lms_notification/ui/design.dart';
+import 'package:lms_notification/ui/shell.dart';
 
 void mobileSize(WidgetTester tester, {Size size = const Size(430, 932)}) {
   tester.view.physicalSize = size;
@@ -15,7 +15,7 @@ void mobileSize(WidgetTester tester, {Size size = const Size(430, 932)}) {
 
 Future<void> launchDemo(WidgetTester tester) async {
   mobileSize(tester);
-  await tester.pumpWidget(const MyApp());
+  await tester.pumpWidget(const MyApp(demo: true));
   await tester.ensureVisible(find.byKey(const Key('google-login')));
   await tester.tap(find.byKey(const Key('google-login')));
   await tester.pumpAndSettle();
@@ -98,7 +98,7 @@ void main() {
 
   testWidgets('Small screens can continue without input', (tester) async {
     mobileSize(tester, size: const Size(320, 568));
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(const MyApp(demo: true));
     await tester.ensureVisible(find.byKey(const Key('google-login')));
     await tester.tap(find.byKey(const Key('google-login')));
     await tester.pumpAndSettle();

@@ -1,0 +1,5 @@
+simulation: learningx-login
+routing: path
+mocks:
+  - routeKey: lms
+    path: ../mocks/learningx/config.yaml

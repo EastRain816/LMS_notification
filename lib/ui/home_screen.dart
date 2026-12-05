@@ -23,10 +23,10 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 
   String groupFor(Activity a) {
-    if (a.completed) return '완료';
+    if (a.isCompleted) return '완료';
     if (a.dueAt == null) return '기한 없음';
     final days = dayOnly(a.dueAt!)
-        .difference(dayOnly(widget.store.referenceDate))
+        .difference(dayOnly(widget.store.currentDate))
         .inDays;
     if (days < 0) return '기한 지남';
     if (days == 0) return '오늘';
@@ -76,11 +76,15 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
-    final now = store.referenceDate;
+    if (courseId != null && !store.courses.any((c) => c.id == courseId)) {
+      courseId = null;
+    }
+    final now = store.currentDate;
     final visible =
         store.activities
             .where(
               (a) =>
+                  !a.lmsCompleted &&
                   (store.showCompleted || !a.completed) &&
                   (type == null || a.type == type) &&
                   (courseId == null || a.course.id == courseId),
@@ -98,10 +102,11 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     final selectedCourse = courseId == null
         ? '전체 과목'
-        : store.courses.firstWhere((c) => c.id == courseId).name;
+        : store.courses.where((c) => c.id == courseId).firstOrNull?.name ??
+              '전체 과목';
     return PageWidth(
       child: RefreshIndicator(
-        onRefresh: () async => store.refreshDemo(),
+        onRefresh: store.synchronize,
         child: ListView(
           key: const PageStorageKey('home-scroll'),
           physics: const AlwaysScrollableScrollPhysics(),
@@ -147,6 +152,25 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(height: 16),
+            if (store.syncing)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Text(
+                  'LMS 일정 동기화 중…',
+                  style: TextStyle(fontSize: 12, color: muted),
+                ),
+              ),
+            if (store.syncMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  store.syncMessage!,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFFBB6262),
+                  ),
+                ),
+              ),
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [

@@ -1,11 +1,11 @@
 {
-    "name": "lms_ai",
-    "short_name": "lms_ai",
+    "name": "LMS Notification",
+    "short_name": "LMS알림",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "LMS 마감 일정 알림 앱",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

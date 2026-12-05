@@ -42,7 +42,7 @@ class SettingsScreen extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('로그아웃할까요?'),
-        content: const Text('일정과 설정이 초기화됩니다.'),
+        content: const Text('이 기기에 저장된 토큰과 일정이 삭제됩니다.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -94,7 +94,11 @@ class SettingsScreen extends StatelessWidget {
         SwitchListTile.adaptive(
           key: const Key('show-completed'),
           contentPadding: EdgeInsets.zero,
-          title: const Text('완료한 활동 표시', style: TextStyle(fontSize: 14)),
+          title: const Text('앱에서 완료한 활동 표시', style: TextStyle(fontSize: 14)),
+          subtitle: const Text(
+            'LMS 완료·채점 항목은 달력에만 표시됩니다.',
+            style: TextStyle(fontSize: 12),
+          ),
           value: store.showCompleted,
           onChanged: store.setShowCompleted,
         ),
@@ -102,6 +106,16 @@ class SettingsScreen extends StatelessWidget {
         const Divider(),
         const SizedBox(height: 22),
         const _SectionLabel('계정'),
+        if (store.isLive)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              store.syncing ? '동기화 중…' : 'LMS 일정 동기화',
+              style: const TextStyle(fontSize: 14),
+            ),
+            trailing: const Icon(Icons.sync, size: 18),
+            onTap: store.syncing || store.connecting ? null : store.synchronize,
+          ),
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('LMS 토큰', style: TextStyle(fontSize: 14)),
@@ -110,19 +124,24 @@ class SettingsScreen extends StatelessWidget {
             color: muted,
             size: 18,
           ),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => TokenScreen(
-                onBack: () => Navigator.pop(context),
-                onContinue: () => Navigator.pop(context),
-              ),
-            ),
-          ),
+          onTap: store.syncing || store.connecting
+              ? null
+              : () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => TokenScreen(
+                      onConnect: store.isLive ? store.connect : null,
+                      onBack: () => Navigator.pop(context),
+                      onContinue: () => Navigator.pop(context),
+                    ),
+                  ),
+                ),
         ),
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('로그아웃', style: TextStyle(fontSize: 14)),
-          onTap: () => confirmLogout(context),
+          onTap: store.syncing || store.connecting
+              ? null
+              : () => confirmLogout(context),
         ),
         const SizedBox(height: 30),
         Align(
@@ -135,9 +154,11 @@ class SettingsScreen extends StatelessWidget {
             onPressed: () => showDialog<void>(
               context: context,
               builder: (context) => AlertDialog(
-                title: const Text('모아 · 데모'),
-                content: const Text(
-                  '더미데이터를 사용하는 UI 버전입니다.\n실제 로그인·LMS 연결·AI 분석·알림 전송은 수행하지 않습니다.\n일정과 설정은 앱 재시작 시 초기화됩니다.',
+                title: Text(store.isLive ? 'LMS알림' : 'LMS알림 · 데모'),
+                content: Text(
+                  store.isLive
+                      ? 'LMS 공식 기한과 본문에서 추출한 기한을 모아 보여줍니다.\nLMS 완료·채점 상태를 읽어 반영하며, 앱의 완료 버튼은 LMS 제출·출석을 변경하지 않습니다.\n알림 설정은 저장되며 실제 알림 발송은 아직 지원하지 않습니다.'
+                      : '더미데이터를 사용하는 UI 버전입니다.\n실제 로그인·LMS 연결·AI 분석·알림 전송은 수행하지 않습니다.\n일정과 설정은 앱 재시작 시 초기화됩니다.',
                 ),
                 actions: [
                   TextButton(
