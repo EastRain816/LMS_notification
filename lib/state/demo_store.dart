@@ -12,6 +12,7 @@ import '../services/lms_sync.dart';
 class DemoStore extends ChangeNotifier {
   DemoStore({DateTime? now, this.canvasFactory = _canvas})
     : referenceDate = now ?? DateTime.now(),
+      _clock = null,
       persistence = null,
       analyzer = null {
     activities = createDemoActivities(referenceDate);
@@ -20,7 +21,10 @@ class DemoStore extends ChangeNotifier {
     SessionPersistence? persistence,
     DeadlineAnalyzer? analyzer,
     this.canvasFactory = _canvas,
-  }) : referenceDate = seoulNow(),
+    // 테스트에서 현재 시각(서울 기준)을 고정할 때 사용한다.
+    DateTime Function()? clock,
+  }) : _clock = clock,
+       referenceDate = (clock ?? seoulNow)(),
        persistence = persistence ?? LocalSession(),
        analyzer = analyzer ?? DeadlineAnalyzer() {
     activities = [];
@@ -49,9 +53,11 @@ class DemoStore extends ChangeNotifier {
   DateTime? lastSynced;
   Future<void> _saveQueue = Future.value();
   Timer? _clockTimer;
+  final DateTime Function()? _clock;
+  DateTime _seoulNow() => (_clock ?? seoulNow)();
 
   bool get isLive => persistence != null;
-  DateTime get currentDate => isLive ? seoulNow() : referenceDate;
+  DateTime get currentDate => isLive ? _seoulNow() : referenceDate;
   List<Course> get courses => isLive
       ? _courses
       : {for (final a in activities) a.course.id: a.course}.values.toList();
@@ -152,6 +158,7 @@ class DemoStore extends ChangeNotifier {
       final result = await LmsSyncService(
         canvas: canvas,
         analyzer: analyzer!,
+        now: _clock?.call(),
       ).fetch(memo: _memo);
       final old = {for (final a in activities) a.id: a};
       for (final previous in old.values) {
@@ -214,7 +221,7 @@ class DemoStore extends ChangeNotifier {
         for (final a in activities) a.course.id: a.course,
       }.values.toList();
       _memo = result.memo;
-      referenceDate = seoulNow();
+      referenceDate = _seoulNow();
       lastSynced = referenceDate;
       syncMessage = result.warnings.isEmpty ? null : result.warnings.join('\n');
       await _persist();

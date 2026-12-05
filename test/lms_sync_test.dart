@@ -538,6 +538,7 @@ void main() {
             persistence: MemorySession(),
             analyzer: fixture.analyzer(),
             canvasFactory: fixture.canvas,
+            clock: () => DateTime(2026, 10, 20, 10),
           ),
         ),
       );
